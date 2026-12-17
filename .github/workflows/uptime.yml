@@ -1,0 +1,43 @@
+name: Website uptime check
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # every 5 minutes (GitHub may run it a few minutes late at busy times)
+  workflow_dispatch:         # lets you run it by hand from the Actions tab
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the website and alert on change
+        run: node monitor/check.mjs
+        env:
+          SITE_URL: https://www.foreximperialmaritime.com
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          WA_PHONE: ${{ secrets.WA_PHONE }}
+          CALLMEBOT_APIKEY: ${{ secrets.CALLMEBOT_APIKEY }}
+          RESEND_API_CREDENTIALS: ${{ secrets.RESEND_API_CREDENTIALS }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Keep the schedule alive (GitHub pauses schedules after 60 quiet days)
+        if: always()
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt 4000000 ]; then
+            git config user.name "uptime-bot"; git config user.email "uptime-bot@users.noreply.github.com"
+            date -u > monitor/last-keepalive.txt; git add monitor/last-keepalive.txt
+            git commit -m "keepalive" && git push
+          fi
